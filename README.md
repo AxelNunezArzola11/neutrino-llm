@@ -126,7 +126,17 @@ Captured on the Raspberry Pi 4B with `tracelogger -n 0 -s 5 -f /tmp/neutrino_tra
 
 ---
 
-## 6. Build, ISA Audit & Run Instructions
+## 6. Design Trade-offs, Fault Isolation & Scope
+
+- **System 1 vs. System 2 (Real-Time Control ≠ LLM Latency):** NEUTRINO-LLM explicitly separates **System 1** hard real-time determinism (`1 kHz` / `< 1 ms` periodic control on Core 3) from **System 2** cognitive LLM inference (`22.5 s` nominal RTT on Cores 0–2). The engineering goal is **mixed-criticality hardware consolidation** on a single SoC—proving that heavy local AI inference never violates 1 kHz real-time bounds—not running an LLM at 1 kHz.
+- **Concrete Use Case & Value:** Enables single-SoC consolidation for autonomous robotics and software-defined vehicles (SDVs), replacing a two-board architecture (dedicated RTOS/MCU + separate Linux AI computer) with one QNX Neutrino 8.0 SoC executing deterministic control alongside offline, GBNF-constrained JSON reasoning.
+- **Microkernel Fault Isolation:** `neutrino-llm-resmgr` runs as an isolated user-space process communicating asynchronously over POSIX IPC. If the LLM stalls, takes 60+ seconds, or crashes, the QNX microkernel contains the fault and `rt_watchdog` on Core 3 continues executing at 1 kHz uninterrupted with safe local defaults.
+- **Target Portability:** Validated on the QNX Everywhere reference hardware (Raspberry Pi 4B / `BCM2711`), the CMake build enforces strict baseline **ARMv8.0-A** flags (`-march=armv8-a+crc+simd`, statically verified with `0` disallowed ARMv8.2+/SVE opcodes via `ntoaarch64-objdump`), making it directly portable to other QNX 8.0 `aarch64le` targets (such as NXP i.MX8 and TI TDA4).
+- **Scope & Safety Disclaimer:** NEUTRINO-LLM is an MIT-licensed open-source port and mixed-criticality reference architecture for QNX Neutrino 8.0. It is **not** a SIL/ASIL-certified safety product and should not be conflated with QNX OS for Safety.
+
+---
+
+## 7. Build, ISA Audit & Run Instructions
 
 ### Prerequisites
 - **Host:** Linux x86_64 with **QNX SDP 8.0** (`source ~/qnx800/qnxsdp-env.sh`, providing `qcc`, `q++`, `ntoaarch64-objdump`) and CMake >= 3.20.
@@ -169,7 +179,7 @@ cd /data/neutrino-llm
 
 ---
 
-## 7. Tutorial & Documentation
+## 8. Tutorial & Documentation
 - **Live Interactive Codelab (GitHub Pages):** **[https://axelnunezarzola11.github.io/neutrino-llm/](https://axelnunezarzola11.github.io/neutrino-llm/)**
 - **[CODELAB.md](CODELAB.md):** Markdown version of the step-by-step QNX Codelabs tutorial (*Porting and Running GGUF LLMs Natively on QNX 8.0 with Deterministic 1 kHz Core Isolation*).
 - **[docs/CAMERA_QNX8_NOTES.md](docs/CAMERA_QNX8_NOTES.md):** QNX 8.0 UVC camera ABI findings (`libcamapi.so.1`, `CAMERA_MODE_RO`, `ycbycr` format 14) and `tracelogger` workflow.
