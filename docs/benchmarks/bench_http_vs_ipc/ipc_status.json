@@ -1,0 +1,1 @@
+{"active_model":"nemotron","inference_state":"decoding","tokens_per_sec":1.22,"free_ram_mb":4355,"total_ram_mb":8128,"worker_runmask":"0xe","max_tokens":16,"n_ctx":2048,"queue_depth":0,"total_requests":2,"aborted_requests":0}

@@ -1,0 +1,223 @@
+diff --git a/common/download.cpp b/common/download.cpp
+index 4dabaed..7e488eb 100644
+--- a/common/download.cpp
++++ b/common/download.cpp
+@@ -31,6 +31,8 @@
+ #   endif
+ #elif defined(_AIX)
+ #include <sys/limits.h>
++#elif defined(__QNX__)
++#include <limits.h>
+ #else
+ #include <sys/syslimits.h>
+ #endif
+diff --git a/ggml/cmake/common.cmake b/ggml/cmake/common.cmake
+index 39c1fbb..1572350 100644
+--- a/ggml/cmake/common.cmake
++++ b/ggml/cmake/common.cmake
+@@ -36,7 +36,7 @@ function(ggml_get_system_arch)
+         CMAKE_GENERATOR_PLATFORM_LWR STREQUAL "arm64" OR
+         (CMAKE_GENERATOR_PLATFORM_LWR STREQUAL "arm64ec" AND MSVC AND NOT CMAKE_C_COMPILER_ID STREQUAL "Clang") OR
+         (NOT CMAKE_OSX_ARCHITECTURES AND NOT CMAKE_GENERATOR_PLATFORM_LWR AND
+-            CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm.*|ARM64)$"))
++            CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64.*|arm.*|ARM64)$"))
+         set(GGML_SYSTEM_ARCH "ARM" PARENT_SCOPE)
+     elseif (CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64" OR
+             CMAKE_GENERATOR_PLATFORM_LWR MATCHES "^(x86_64|i686|amd64|x64|win32)$" OR
+diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
+index 39920c7..15acf7d 100644
+--- a/ggml/src/ggml-cpu/ggml-cpu.c
++++ b/ggml/src/ggml-cpu/ggml-cpu.c
+@@ -1,5 +1,8 @@
+ #define _CRT_SECURE_NO_DEPRECATE // Disables "unsafe" warnings on Windows
+ #define _USE_MATH_DEFINES // For M_PI on MSVC
++#if defined(__QNX__) && !defined(_QNX_SOURCE)
++#define _QNX_SOURCE
++#endif
+ 
+ #include "ggml-backend-impl.h"
+ #include "ggml-backend.h"
+@@ -37,6 +40,9 @@
+ #include <signal.h>
+ #if defined(__gnu_linux__)
+ #include <syscall.h>
++#elif defined(__QNX__)
++#include <sys/neutrino.h>
++#include <sys/syspage.h>
+ #endif
+ 
+ #ifdef GGML_USE_OPENMP
+@@ -481,7 +487,22 @@ typedef pthread_mutex_t    ggml_mutex_t;
+ #define ggml_cond_wait(c, m)   pthread_cond_wait(c, m)
+ #define ggml_cond_broadcast(c) pthread_cond_broadcast(c)
+ 
++#ifdef __QNX__
++static int ggml_qnx_thread_create(pthread_t * out, const pthread_attr_t * attr, thread_ret_t (*func)(void *), void * arg) {
++    if (attr == NULL) {
++        pthread_attr_t local_attr;
++        pthread_attr_init(&local_attr);
++        pthread_attr_setstacksize(&local_attr, 8 * 1024 * 1024);
++        int rc = pthread_create(out, &local_attr, func, arg);
++        pthread_attr_destroy(&local_attr);
++        return rc;
++    }
++    return pthread_create(out, attr, func, arg);
++}
++#define ggml_thread_create ggml_qnx_thread_create
++#else
+ #define ggml_thread_create pthread_create
++#endif
+ #define ggml_thread_join   pthread_join
+ 
+ #endif
+@@ -2851,6 +2872,67 @@ static bool ggml_thread_apply_priority(int32_t prio) {
+     return true;
+ }
+ 
++#elif defined(__QNX__)
++
++static bool ggml_thread_apply_affinity(const bool * mask) {
++    const int num_cpus = _syspage_ptr->num_cpu;
++    if (num_cpus <= 0) {
++        return false;
++    }
++
++    const int rsize = RMSK_SIZE(num_cpus);
++    const size_t total_bytes = sizeof(struct _thread_runmask) + 2U * (size_t)rsize * sizeof(unsigned);
++    struct _thread_runmask * rmask = (struct _thread_runmask *)calloc(1, total_bytes);
++    if (rmask == NULL) {
++        return false;
++    }
++    rmask->size = rsize;
++
++    unsigned * runp = (unsigned *)(rmask + 1);
++    unsigned * inheritp = runp + rsize;
++
++    int first_cpu = -1;
++    int count = 0;
++    const int limit = num_cpus < GGML_MAX_N_THREADS ? num_cpus : GGML_MAX_N_THREADS;
++    for (int cpu = 0; cpu < limit; cpu++) {
++        if (mask[cpu]) {
++            RMSK_SET(cpu, runp);
++            RMSK_SET(cpu, inheritp);
++            if (first_cpu < 0) {
++                first_cpu = cpu;
++            }
++            count++;
++        }
++    }
++
++    if (count == 0) {
++        free(rmask);
++        return true;
++    }
++
++    int rc = ThreadCtl(_NTO_TCTL_RUNMASK_GET_AND_SET_INHERIT, rmask);
++    if (rc == -1 && errno == EINVAL && count > 1) {
++        // QNX 8.0 restricts multi-CPU runmasks to predefined clusters; fall back to first_cpu.
++        memset(runp, 0, 2U * (size_t)rsize * sizeof(unsigned));
++        RMSK_SET(first_cpu, runp);
++        RMSK_SET(first_cpu, inheritp);
++        rc = ThreadCtl(_NTO_TCTL_RUNMASK_GET_AND_SET_INHERIT, rmask);
++    }
++
++    const int saved_errno = errno;
++    free(rmask);
++    if (rc == -1) {
++        fprintf(stderr, "warn: QNX ThreadCtl runmask failed: %s (%d)\n", strerror(saved_errno), saved_errno);
++        return false;
++    }
++    return true;
++}
++
++static bool ggml_thread_apply_priority(int32_t prio) {
++    UNUSED(prio);
++    return true;
++}
++
+ #else // unsupported platforms
+ 
+ static bool ggml_thread_apply_affinity(const bool * mask) {
+diff --git a/ggml/src/ggml-cpu/ggml-cpu.cpp b/ggml/src/ggml-cpu/ggml-cpu.cpp
+index 34fe2b5..78aee68 100644
+--- a/ggml/src/ggml-cpu/ggml-cpu.cpp
++++ b/ggml/src/ggml-cpu/ggml-cpu.cpp
+@@ -30,6 +30,15 @@
+ #    include <windows.h>
+ #else
+ #    include <unistd.h>
++#    ifdef __QNX__
++extern "C" {
++#        include <sys/asinfo.h>
++}
++static int qnx_asinfo_ram_cb(struct asinfo_entry * as, char *, void * data) {
++    *static_cast<size_t *>(data) += static_cast<size_t>(as->end - as->start + 1);
++    return 1;
++}
++#    endif
+ #endif
+ 
+ #if defined(__APPLE__)
+@@ -369,6 +378,11 @@ static void ggml_backend_cpu_device_get_memory(ggml_backend_dev_t dev, size_t *
+     GlobalMemoryStatusEx(&status);
+     *total = status.ullTotalPhys;
+     *free = status.ullAvailPhys;
++#elif defined(__QNX__)
++    size_t total_ram = 0;
++    walk_asinfo("ram", qnx_asinfo_ram_cb, &total_ram);
++    *total = total_ram;
++    *free = total_ram;
+ #else
+     long pages = sysconf(_SC_PHYS_PAGES);
+     long page_size = sysconf(_SC_PAGE_SIZE);
+diff --git a/ggml/src/ggml-feats.h b/ggml/src/ggml-feats.h
+index c45e4ad..f9c3b82 100644
+--- a/ggml/src/ggml-feats.h
++++ b/ggml/src/ggml-feats.h
+@@ -52,6 +52,8 @@
+ 
+ #elif defined(__APPLE__)
+ #include <sys/sysctl.h>
++#elif defined(__QNX__)
++#include <sys/syspage.h>
+ #elif defined(_WIN32)
+ #include <windows.h>
+ 
+@@ -157,6 +159,11 @@ static inline ggml_feats_arch64_runtime_t ggml_feats_get_arch64_runtime(void) {
+ 
+     // Apple does not support userspace non-streaming SVE; keep SVE vector length unknown.
+     runtime_feat.sve_cnt = 0;
++#elif defined(__QNX__)
++    // QNX 8.0 has no getauxval(); query baseline ARMv8.0-A SIMD capability via syspage.
++    if (SYSPAGE_ENTRY(cpuinfo)->flags & AARCH64_CPU_FLAG_SIMD) {
++        // Baseline ARMv8.0-A NEON present; dotprod/fp16/sve remain false on BCM2711.
++    }
+ #elif defined (_WIN32)
+     runtime_feat.has_dotprod = IsProcessorFeaturePresent(PF_ARM_V82_DP_INSTRUCTIONS_AVAILABLE) != 0;
+     runtime_feat.has_fp16    = IsProcessorFeaturePresent(PF_ARM_V82_FP16_INSTRUCTIONS_AVAILABLE) != 0;
+diff --git a/tools/server/server-tools.cpp b/tools/server/server-tools.cpp
+index 4596274..e90a6c9 100644
+--- a/tools/server/server-tools.cpp
++++ b/tools/server/server-tools.cpp
+@@ -510,7 +510,7 @@ static bool subprocess_pipe(int fd[2]) {
+ static int subprocess_addchdir(posix_spawn_file_actions_t * actions, const char * cwd) {
+ #if SUBPROCESS_ADDCHDIR_IS_POSIX
+     return posix_spawn_file_actions_addchdir(actions, cwd);
+-#elif SUBPROCESS_HAVE_CWD && !SUBPROCESS_SPAWN_VIA_FORK
++#elif SUBPROCESS_HAVE_CWD && !SUBPROCESS_SPAWN_VIA_FORK && !defined(__QNX__)
+ #if defined(__APPLE__) && defined(__clang__)
+ #pragma clang diagnostic push
+ #pragma clang diagnostic ignored "-Wdeprecated-declarations"
+diff --git a/vendor/sheredom/subprocess.h b/vendor/sheredom/subprocess.h
+index 67420c1..bf993c2 100644
+--- a/vendor/sheredom/subprocess.h
++++ b/vendor/sheredom/subprocess.h
+@@ -1593,7 +1593,7 @@ cleanup:
+   if (process_cwd) {
+ #if SUBPROCESS_ADDCHDIR_IS_POSIX
+     posix_error = posix_spawn_file_actions_addchdir(&actions, process_cwd);
+-#elif !SUBPROCESS_HAVE_CWD
++#elif !SUBPROCESS_HAVE_CWD || defined(__QNX__)
+     posix_error = ENOSYS;
+ #else
+ #if defined(__APPLE__) && defined(__clang__)

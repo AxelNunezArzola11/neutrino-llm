@@ -1,0 +1,6 @@
+Pinned rt_watchdog to CPU runmask 0x1 (num_cpu=4)
+Current ClockPeriod: 1000000 ns (fract=0)
+Wrote 30000 samples to /dev/shmem/qnx_http_jitter.csv
+=== rt_watchdog (QNX 8.0, 1 kHz, SCHED_FIFO prio=50, runmask=0x1) ===
+Samples: 30000 | >50 us: 537 | min: 0.00 us | p50: 8.13 us | p99: 56.04 us | p99.9: 80.52 us | max: 141.20 us
+Status: FAIL (target max < 50.0 us)

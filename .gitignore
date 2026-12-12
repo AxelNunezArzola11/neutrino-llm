@@ -1,0 +1,45 @@
+# Build directories & artifacts
+build/
+build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+*.o
+*.a
+*.so
+*.so.*
+*.d
+
+# Compiled QNX / Linux executables
+neutrino-llm-resmgr
+neutrino-vision-hud
+neutrino-vision-bridge
+neutrino-stt-client
+rt_watchdog
+rt_control_client
+qnx-http-client
+llama-server
+
+# Upstream third-party checkouts (fetched via scripts/fetch_upstream.sh, never forked)
+third_party/
+
+# Large model weights, traces, and temporary logs
+*.gguf
+*.bin
+*.tflite
+*.kev
+*.kev.*
+*.log
+*.tmp
+
+# Explicitly keep hackathon benchmark and trace evidence
+!neutrino_judge_benchmark_report.txt
+!docs/qnx_system_profiler_trace.png
+!docs/benchmarks/*.csv
+
+# IDE / OS metadata
+.vscode/
+.DS_Store
+__pycache__/
+*.pyc
