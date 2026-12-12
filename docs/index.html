@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEUTRINO-LLM v3 Codelab — Native GGUF LLMs on QNX Neutrino 8.0</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --sidebar-bg: #0f172a;
+      --sidebar-text: #cbd5e1;
+      --accent: #0ea5e9;
+      --accent-dark: #0284c7;
+      --green: #16a34a;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --code-bg: #1e293b;
+      --code-text: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      min-height: 100vh;
+    }
+    /* Sidebar */
+    aside {
+      width: 290px;
+      background: var(--sidebar-bg);
+      color: var(--sidebar-text);
+      padding: 24px 16px;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 6px;
+      letter-spacing: 0.02em;
+    }
+    .brand-sub {
+      font-size: 0.8rem;
+      color: #94a3b8;
+      margin-bottom: 24px;
+      line-height: 1.4;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      margin-bottom: 6px;
+      font-size: 0.9rem;
+      color: var(--sidebar-text);
+      transition: background 0.15s, color 0.15s;
+      border: none;
+      background: transparent;
+      text-align: left;
+      width: 100%;
+    }
+    .nav-item:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .nav-item.active { background: var(--accent); color: #ffffff; font-weight: 600; }
+    .step-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.14);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.78rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .nav-item.active .step-num { background: rgba(255,255,255,0.28); }
+    .sidebar-footer {
+      margin-top: auto;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255,255,255,0.1);
+      font-size: 0.8rem;
+    }
+    .sidebar-footer a { color: #38bdf8; text-decoration: none; }
+    .sidebar-footer a:hover { text-decoration: underline; }
+
+    /* Main Content */
+    main {
+      flex: 1;
+      padding: 36px 48px 80px;
+      max-width: 980px;
+      margin: 0 auto;
+      width: 100%;
+    }
+    .step-card {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 36px 40px;
+      box-shadow: 0 2px 10px rgba(15,23,42,0.04);
+    }
+    .step-card.active { display: block; }
+    h1 { margin-top: 0; font-size: 1.85rem; color: var(--text); }
+    h2 { margin-top: 28px; font-size: 1.25rem; color: var(--text); border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+    p, li { line-height: 1.65; color: #334155; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    .badge {
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+    .badge.green { background: #dcfce7; color: #15803d; }
+    .callout {
+      background: #f0f9ff;
+      border-left: 4px solid var(--accent);
+      padding: 14px 18px;
+      border-radius: 6px;
+      margin: 18px 0;
+      font-size: 0.94rem;
+    }
+    .callout.warn { background: #fffbeb; border-left-color: #f59e0b; }
+
+    /* Code blocks */
+    .code-wrap { position: relative; margin: 16px 0; }
+    pre {
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 16px 18px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 0.88rem;
+      line-height: 1.5;
+      margin: 0;
+    }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    p code, li code, td code {
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.86em;
+      color: #0f172a;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(255,255,255,0.12);
+      color: #e2e8f0;
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    /* Tables & Images */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 18px 0;
+      font-size: 0.88rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      text-align: left;
+    }
+    th { background: #f1f5f9; font-weight: 700; }
+    tr.highlight td { background: #f0fdf4; font-weight: 600; }
+    .trace-img {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin: 16px 0;
+    }
+
+    /* Footer Navigation */
+    .step-footer {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 28px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+    .btn {
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+    .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn.primary:hover { background: var(--accent-dark); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    @media (max-width: 860px) {
+      body { flex-direction: column; }
+      aside { width: 100%; height: auto; position: static; }
+      main { padding: 20px 16px 60px; }
+      .step-card { padding: 22px 18px; }
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="brand">NEUTRINO-LLM v3</div>
+    <div class="brand-sub">QNX Neutrino 8.0 Codelab<br/>Raspberry Pi 4B (BCM2711, ARMv8.0-A)</div>
+    <button class="nav-item active" onclick="goStep(0)"><span class="step-num">1</span>Overview &amp; Multi-Model Design</button>
+    <button class="nav-item" onclick="goStep(1)"><span class="step-num">2</span>QNX SDP 8.0 Host Setup</button>
+    <button class="nav-item" onclick="goStep(2)"><span class="step-num">3</span>Cross-Compile &amp; ISA Audit</button>
+    <button class="nav-item" onclick="goStep(3)"><span class="step-num">4</span>Native QNX Resource Manager</button>
+    <button class="nav-item" onclick="goStep(4)"><span class="step-num">5</span>Core Isolation, Trace &amp; Benchmarks</button>
+    <div class="sidebar-footer">
+      <a href="https://github.com/AxelNunezArzola11/neutrino-llm" target="_blank">GitHub Repository &rarr;</a><br/>
+      MIT License &copy; 2026 Axel Nu&ntilde;ez Arzola
+    </div>
+  </aside>
+
+  <main>
+    <!-- STEP 0 -->
+    <section class="step-card active" id="step-0">
+      <div class="badges">
+        <span class="badge">QNX Neutrino 8.0 aarch64le</span>
+        <span class="badge">Raspberry Pi 4B (Cortex-A72)</span>
+        <span class="badge green">0 Deadline Misses (304,365 cycles)</span>
+      </div>
+      <h1>Porting &amp; Running GGUF LLMs Natively on QNX 8.0 with Deterministic 1 kHz Core Isolation</h1>
+      <p>
+        In this hands-on codelab, you will port <a href="https://github.com/ggml-org/llama.cpp" target="_blank"><code>llama.cpp</code></a> natively to <strong>QNX Neutrino 8.0</strong>, expose quantized GGUF models through a native <strong>QNX Resource Manager</strong> (<code>/dev/llm/*</code>), and prove hard real-time <strong>1 kHz determinism</strong> on an isolated CPU core using <code>tracelogger</code> and <strong>QNX System Profiler</strong>.
+      </p>
+
+      <h2>Multi-Model Support (POSIX Device Nodes)</h2>
+      <p><code>neutrino-llm-resmgr</code> supports <strong>both</strong> quantized GGUF models with dynamic single-active-model eviction to stay safely within the Raspberry Pi 4B's 8 GB RAM budget:</p>
+      <ul>
+        <li><strong>NVIDIA Nemotron-Mini-4B-Instruct (<code>Q4_K_M</code>):</strong> Exposed at <code>/dev/llm/nemotron</code> (and <code>/dev/llm/nemotron-json</code>).</li>
+        <li><strong>Google Gemma 2 2B-IT (<code>Q4_K_M</code>):</strong> Exposed at <code>/dev/llm/gemma</code> and <code>/dev/llm/gemma-json</code> (GBNF grammar-constrained JSON output for deterministic robotic action generation).</li>
+      </ul>
+
+      <div class="callout">
+        <strong>Benchmark &amp; Vision HUD Model Choice:</strong> Our 4-regime hardware benchmark (<code>neutrino_judge_benchmark_report.txt</code>) and live UVC + <code>libscreen</code> Vision HUD demo use <strong>Gemma 2 2B <code>Q4_K_M</code> (<code>/dev/llm/gemma-json</code>)</strong> for faster edge latency: <strong>0.91 tok/s</strong> nominal, <strong>2.54&times;</strong> higher throughput under CPU/memory stress vs. HTTP <code>io-sock</code>, and <strong>304,365 consecutive 1 kHz cycles</strong> with <strong>0 deadline misses</strong>.
+      </div>
+
+      <h2>Why Native QNX IPC Beats HTTP (<code>io-sock</code>)</h2>
+      <p>
+        Routing local AI requests through TCP/IP loopback (<code>127.0.0.1:8080</code>) traverses the <code>io-sock</code> networking stack, socket buffers, and network interrupts. Native QNX Resource Manager IPC uses direct microkernel <code>MsgSend</code>/<code>MsgReply</code> combined with <code>ThreadCtl(_NTO_TCTL_RUNMASK, ...)</code> core isolation, preserving safety-critical 1 kHz timing bounds even under heavy CPU and memory contention.
+      </p>
+
+      <div class="step-footer">
+        <button class="btn" disabled>&larr; Previous</button>
+        <button class="btn primary" onclick="goStep(1)">Next: QNX SDP 8.0 Setup &rarr;</button>
+      </div>
+    </section>
+
+    <!-- STEP 1 -->
+    <section class="step-card" id="step-1">
+      <h1>Step 1: QNX SDP 8.0 Host Setup</h1>
+      <p>On your Linux x86_64 host, source the QNX SDP 8.0 environment and verify that the cross-compiler toolchain (<code>qcc</code>, <code>q++</code>) and disassembler (<code>ntoaarch64-objdump</code>) are available:</p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+        <pre><code>source ~/qnx800/qnxsdp-env.sh
+which qcc q++ ntoaarch64-objdump
+echo "QNX_HOST=$QNX_HOST"
+echo "QNX_TARGET=$QNX_TARGET"</code></pre>
+      </div>
+
+      <h2>Clone NEUTRINO-LLM &amp; Fetch Upstream <code>llama.cpp</code></h2>
+      <p><code>neutrino-llm</code> is a standalone repository (not a fork). Upstream <code>llama.cpp</code> is fetched cleanly at build time and adapted via <code>patches/qnx-aarch64.patch</code>:</p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+        <pre><code>git clone https://github.com/AxelNunezArzola11/neutrino-llm.git
+cd neutrino-llm
+./scripts/fetch_upstream.sh</code></pre>
+      </div>
+
+      <div class="step-footer">
+        <button class="btn" onclick="goStep(0)">&larr; Previous</button>
+        <button class="btn primary" onclick="goStep(2)">Next: Cross-Compile &amp; ISA Audit &rarr;</button>
+      </div>
+    </section>
+
+    <!-- STEP 2 -->
+    <section class="step-card" id="step-2">
+      <h1>Step 2: Cross-Compiling <code>llama.cpp</code> for Cortex-A72 &amp; ISA Audit</h1>
+      <div class="callout warn">
+        <strong>ARMv8.0-A Hardware Constraint:</strong> The Raspberry Pi 4B's Cortex-A72 implements <strong>ARMv8.0-A</strong> (<code>crc</code> + <code>simd</code>/NEON). It does <em>not</em> support ARMv8.2+ <code>sdot</code>/<code>udot</code>, <code>i8mm</code> (<code>smmla</code>/<code>ummla</code>), or SVE (<code>rdvl</code>/<code>addvl</code>). Emitting any of those instructions causes an immediate <code>SIGILL</code> crash on QNX.
+      </div>
+
+      <p>Run the reproducible build script, which configures CMake with <code>-DGGML_NATIVE=OFF</code>, <code>-DCMAKE_C_FLAGS="-O3 -march=armv8-a+crc+simd"</code>, <code>-DCMAKE_CXX_FLAGS="-O3 -march=armv8-a+crc+simd"</code>, and an explicit 8 MB QNX thread stack (<code>-Wl,-z,stack-size=8388608</code>):</p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+        <pre><code>./scripts/build_qnx.sh</code></pre>
+      </div>
+
+      <h2>Verify 0 Disallowed Opcodes with <code>ntoaarch64-objdump</code></h2>
+      <p><code>build_qnx.sh</code> automatically runs a static ISA audit across all compiled binaries:</p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+        <pre><code>ntoaarch64-objdump -d build/neutrino-llm-resmgr \
+  | grep -E '\b(sdot|udot|smmla|ummla|fmmla|bfmmla|rdvl|addvl)\b' | wc -l
+# Expected output: 0 (PASS: 0 disallowed ARMv8.2+/SVE opcodes)</code></pre>
+      </div>
+
+      <div class="step-footer">
+        <button class="btn" onclick="goStep(1)">&larr; Previous</button>
+        <button class="btn primary" onclick="goStep(3)">Next: Native QNX Resource Manager &rarr;</button>
+      </div>
+    </section>
+
+    <!-- STEP 3 -->
+    <section class="step-card" id="step-3">
+      <h1>Step 3: Native QNX Resource Manager (<code>/dev/llm/*</code>)</h1>
+      <p>
+        <code>src/resmgr/main.cpp</code> mounts POSIX device nodes using <code>resmgr_attach()</code> and <code>iofunc_*</code>, exposing both <strong>Nemotron-Mini-4B</strong> and <strong>Gemma 2 2B</strong> over direct microkernel <code>MsgSend</code>/<code>MsgReply</code> IPC:
+      </p>
+      <ul>
+        <li><code>/dev/llm/nemotron</code> — NVIDIA Nemotron-Mini-4B-Instruct (<code>Q4_K_M</code>)</li>
+        <li><code>/dev/llm/gemma</code> &amp; <code>/dev/llm/gemma-json</code> — Google Gemma 2 2B-IT (<code>Q4_K_M</code>) with GBNF grammar-constrained JSON output</li>
+        <li><code>/dev/llm/ctl</code> — Runtime control plane (<code>preload nemotron|gemma</code>, <code>evict</code>, <code>max_tokens=24</code>, <code>abort</code>)</li>
+        <li><code>/dev/llm/status</code> — Live JSON telemetry (<code>active_model</code>, <code>tokens_per_sec</code>, <code>free_ram_mb</code>)</li>
+      </ul>
+
+      <h2>GBNF Grammar for Deterministic Robotics Output</h2>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+        <pre><code>root   ::= "{" ws "\"action\":" ws action "," ws "\"speed\":" ws num "," ws "\"reason\":" ws str "}"
+action ::= "\"STOP\"" | "\"SLOW\"" | "\"PROCEED\""
+num    ::= ("0" | [1-9][0-9]*) ("." [0-9]{1,2})?
+str    ::= "\"" [^"\\\n\r]{3,24} "\""
+ws     ::= [ ]?</code></pre>
+      </div>
+
+      <h2>Test Both Models on the Raspberry Pi 4B</h2>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+        <pre><code>cd /data/neutrino-llm
+./neutrino-llm-resmgr \
+  --nemotron /data/neutrino-llm/models/Nemotron-Mini-4B-Instruct-Q4_K_M.gguf \
+  --gemma    /data/neutrino-llm/models/gemma-2-2b-it-Q4_K_M.gguf \
+  --ctx 2048 --threads 2 --max-tokens 24 --runmask 0x07 &amp;
+
+echo "preload gemma" &gt; /dev/llm/ctl
+echo "Scene: objects=1 max_area=0.40 cx=0.50. JSON:" &gt; /dev/llm/gemma-json
+cat /dev/llm/gemma-json
+# Output: {"action":"STOP","speed":0.0,"reason":"OBSTACLE AHEAD"}</code></pre>
+      </div>
+
+      <div class="step-footer">
+        <button class="btn" onclick="goStep(2)">&larr; Previous</button>
+        <button class="btn primary" onclick="goStep(4)">Next: Core Isolation &amp; Benchmarks &rarr;</button>
+      </div>
+    </section>
+
+    <!-- STEP 4 -->
+    <section class="step-card" id="step-4">
+      <h1>Step 4: Core 3 (<code>0x08</code>) Isolation, Kernel Trace &amp; Verified Benchmarks</h1>
+      <p>
+        Launch the full closed-loop Vision + Telemetry HUD demo (Core 3 <code>0x08</code> for the 1 kHz <code>SCHED_FIFO</code> prio 50 watchdog, Cores 0&ndash;2 <code>0x07</code> for Gemma 2 2B + stress workers, Core 1 <code>0x02</code> for UVC 640&times;480 + QNX Screen HUD), and capture a 5-second instrumented kernel trace:
+      </p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+        <pre><code>./run_vision_demo.sh /data/neutrino-llm/models/gemma-2-2b-it-Q4_K_M.gguf 0x08 0x07
+
+# In a second SSH session on the Pi 4B:
+tracelogger -n 0 -s 5 -f /tmp/neutrino_trace.kev</code></pre>
+      </div>
+
+      <h2>QNX System Profiler Kernel Trace</h2>
+      <img class="trace-img" src="qnx_system_profiler_trace.png" alt="QNX System Profiler Kernel Trace showing Core 3 isolation for rt_watchdog while neutrino-llm-resmgr runs on Cores 0-2" />
+
+      <h2>Verified 4-Regime Hardware Benchmarks (Raspberry Pi 4B, QNX 8.0)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Regime (Gemma 2 2B Q4_K_M)</th>
+            <th>Samples (N)</th>
+            <th>Avg (&mu;s)</th>
+            <th>P99 (&mu;s)</th>
+            <th>Max (&mu;s)</th>
+            <th>&gt;50&mu;s (%)</th>
+            <th>RTT (ms)</th>
+            <th>tok/s</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="highlight">
+            <td>Native IPC (<code>/dev/llm/gemma-json</code>) &mdash; Nominal</td>
+            <td>106,185</td>
+            <td>10.34</td>
+            <td>57.46</td>
+            <td>909.52</td>
+            <td>2.20%</td>
+            <td>22,542.2</td>
+            <td>0.91</td>
+          </tr>
+          <tr class="highlight">
+            <td>Native IPC (<code>/dev/llm/gemma-json</code>) &mdash; CPU/MEM Stress</td>
+            <td>106,500</td>
+            <td>19.43</td>
+            <td>101.53</td>
+            <td>299.11</td>
+            <td>8.29%</td>
+            <td>36,250.8</td>
+            <td>0.71</td>
+          </tr>
+          <tr>
+            <td>HTTP TCP/IP (<code>io-sock 127.0.0.1:8080</code>) &mdash; Nominal</td>
+            <td>46,446</td>
+            <td>11.99</td>
+            <td>60.21</td>
+            <td>172.67</td>
+            <td>2.58%</td>
+            <td>34,765.6</td>
+            <td>0.56</td>
+          </tr>
+          <tr>
+            <td>HTTP TCP/IP (<code>io-sock 127.0.0.1:8080</code>) &mdash; CPU/MEM Stress</td>
+            <td>45,234</td>
+            <td>21.39</td>
+            <td>113.66</td>
+            <td>313.72</td>
+            <td>10.74%</td>
+            <td>60,510.8</td>
+            <td>0.28</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout">
+        <strong>Summary:</strong> Across <strong>304,365 consecutive 1 kHz cycles</strong>, NEUTRINO-LLM v3 achieved <strong>0 deadline misses</strong> (Max &lt; 1,000 &mu;s), <strong>1.62&times;</strong> higher nominal throughput (<code>0.91</code> vs <code>0.56 tok/s</code>), <strong>2.54&times;</strong> higher throughput under stress (<code>0.71</code> vs <code>0.28 tok/s</code>), and <strong>15.0% fewer &gt;50 &mu;s spikes</strong> than HTTP <code>io-sock</code>.
+      </div>
+
+      <div class="step-footer">
+        <button class="btn" onclick="goStep(3)">&larr; Previous</button>
+        <a class="btn primary" style="text-decoration:none;" href="https://github.com/AxelNunezArzola11/neutrino-llm" target="_blank">View Source on GitHub &rarr;</a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function goStep(idx) {
+      const cards = document.querySelectorAll('.step-card');
+      const navs = document.querySelectorAll('.nav-item');
+      cards.forEach((c, i) => c.classList.toggle('active', i === idx));
+      navs.forEach((n, i) => n.classList.toggle('active', i === idx));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    function copyCode(btn) {
+      const code = btn.parentElement.querySelector('code').innerText;
+      navigator.clipboard.writeText(code).then(() => {
+        const orig = btn.innerText;
+        btn.innerText = 'Copied!';
+        setTimeout(() => { btn.innerText = orig; }, 1400);
+      });
+    }
+  </script>
+</body>
+</html>

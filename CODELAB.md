@@ -1,5 +1,6 @@
 # Codelab: Porting and Running GGUF LLMs Natively on QNX 8.0 (Raspberry Pi 4B) with Deterministic 1 kHz Core Isolation
 
+- **Live Interactive Version:** [https://axelnunezarzola11.github.io/neutrino-llm/](https://axelnunezarzola11.github.io/neutrino-llm/)
 - **Difficulty:** Intermediate / Advanced (Embedded Systems & Real-Time OS)
 - **Estimated Time:** 45 minutes
 - **Target Hardware:** Raspberry Pi 4B (`BCM2711`, 4× Cortex-A72 **ARMv8.0-A**, 8 GB RAM)
@@ -72,10 +73,11 @@ ntoaarch64-objdump -d build/neutrino-llm-resmgr \
 
 ## Step 3: Wrapping LLM Inference in a Native QNX Resource Manager (`/dev/llm/*`)
 
-Instead of exposing a TCP/IP HTTP server over `io-sock`, `src/resmgr/main.cpp` uses QNX's native **Resource Manager framework** (`dispatch_create()`, `resmgr_attach()`, `iofunc_func_init()`, `dispatch_block()`/`dispatch_handler()`):
+Instead of exposing a TCP/IP HTTP server over `io-sock`, `src/resmgr/main.cpp` uses QNX's native **Resource Manager framework** (`dispatch_create()`, `resmgr_attach()`, `iofunc_func_init()`, `dispatch_block()`/`dispatch_handler()`) to expose **both** ported quantized GGUF models as standard POSIX device nodes (with automatic single-active-model eviction to preserve the 8 GB RAM budget):
 
-- **`/dev/llm/gemma-json` (`0666`):** Write a prompt (`echo "Scene: objects=1 max_area=0.35 cx=0.50. JSON:" > /dev/llm/gemma-json`) and read back a guaranteed valid JSON action (`cat /dev/llm/gemma-json`).
-- **`/dev/llm/ctl` (`0600`):** Runtime control plane supporting `preload gemma`, `evict`, `max_tokens=24`, and immediate `< 1 ms` `abort` (backed by an atomic job epoch + `ggml_abort_callback`).
+- **`/dev/llm/nemotron` (`0666`):** **NVIDIA Nemotron-Mini-4B-Instruct (`Q4_K_M`)** for higher-capacity local reasoning.
+- **`/dev/llm/gemma` & `/dev/llm/gemma-json` (`0666`):** **Google Gemma 2 2B-IT (`Q4_K_M`)** — `/dev/llm/gemma-json` enforces GBNF grammar-constrained JSON output for deterministic robotic action generation and faster edge latency (used in our 4-regime benchmark and live UVC + `libscreen` Vision HUD demo).
+- **`/dev/llm/ctl` (`0600`):** Runtime control plane supporting `preload nemotron|gemma`, `evict`, `max_tokens=24`, and immediate `< 1 ms` `abort` (backed by an atomic job epoch + `ggml_abort_callback`).
 - **`/dev/llm/status` (`0444`):** Instant, read-only JSON telemetry (`active_model`, `inference_state`, `tokens_per_sec`, `free_ram_mb`, `total_ram_mb`).
 
 ### Grammar-Constrained JSON (`src/resmgr/json_grammar.hpp`)

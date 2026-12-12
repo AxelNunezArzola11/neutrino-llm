@@ -6,6 +6,7 @@
 [![Platform: QNX 8.0 aarch64le](https://img.shields.io/badge/QNX-Neutrino%208.0%20aarch64le-blue.svg)](https://www.qnx.com/)
 [![Hardware: Raspberry Pi 4B](https://img.shields.io/badge/Hardware-Raspberry%20Pi%204B%20(Cortex--A72)-red.svg)](https://www.raspberrypi.com/)
 
+> **Interactive Codelab (GitHub Pages):** **[https://axelnunezarzola11.github.io/neutrino-llm/](https://axelnunezarzola11.github.io/neutrino-llm/)**  
 > **Hackathon Submission:** QNX Everywhere Hackathon — *Open-Source Contribution & Ports* + *Best Codelab/Tutorial* ([CODELAB.md](CODELAB.md)).  
 > **Standalone Repository:** Clean, standalone QNX 8.0 project (not a fork). Upstream `llama.cpp` ([https://github.com/ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp)) is fetched at build time and adapted via a reproducible, minimal patch (`patches/qnx-aarch64.patch`).
 
@@ -16,6 +17,14 @@
 **NEUTRINO-LLM v3** brings local, grammar-constrained Large Language Model (LLM) reasoning natively into the **QNX Neutrino 8.0** microkernel ecosystem—without HTTP servers, Docker containers, Python runtimes, or ROS 2 DDS overhead.
 
 By wrapping a QNX 8.0-ported [`llama.cpp`](https://github.com/ggml-org/llama.cpp) inference engine inside a native **QNX Resource Manager** (`neutrino-llm-resmgr`), any C/C++ safety-critical process or shell script can invoke local GGUF models over standard POSIX file operations (`open`/`write`/`read`) backed by zero-copy microkernel `MsgSend`/`MsgReply` IPC, while a hard real-time **1 kHz `SCHED_FIFO` control loop** runs deterministically on an isolated CPU core on the same SoC.
+
+### Multi-Model Support (POSIX Device Nodes)
+`neutrino-llm-resmgr` ports `llama.cpp` natively to QNX 8.0 and supports **both** quantized GGUF models with dynamic single-active-model eviction to stay safely inside the Raspberry Pi 4B's 8 GB RAM budget:
+
+- **NVIDIA Nemotron-Mini-4B-Instruct (`Q4_K_M`):** Exposed at `/dev/llm/nemotron` (and `/dev/llm/nemotron-json`).
+- **Google Gemma 2 2B-IT (`Q4_K_M`):** Exposed at `/dev/llm/gemma` and `/dev/llm/gemma-json` (GBNF grammar-constrained JSON output for deterministic robotic action generation).
+
+> **Benchmark & Vision HUD Model Choice:** The 4-regime hardware benchmark (`neutrino_judge_benchmark_report.txt`) and the live UVC + `libscreen` Vision HUD demo use **Gemma 2 2B `Q4_K_M` (`/dev/llm/gemma-json`)** for faster edge latency (**0.91 tok/s** nominal, **2.54×** higher throughput under stress vs. HTTP `io-sock`, and **304,365** consecutive 1 kHz cycles with **0** deadline misses).
 
 ### Where NEUTRINO-LLM Applies
 - **Safety-Critical Autonomous Robotics:** Local tactical decision-making (`{"action":"STOP"|"SLOW"|"PROCEED","speed":...,"reason":"..."}`) coexisting with 1 kHz motor/PID control loops on a single embedded ARM SoC.
@@ -161,7 +170,8 @@ cd /data/neutrino-llm
 ---
 
 ## 7. Tutorial & Documentation
-- **[CODELAB.md](CODELAB.md):** Step-by-step QNX Codelabs tutorial (*Porting and Running GGUF LLMs Natively on QNX 8.0 with Deterministic 1 kHz Core Isolation*).
+- **Live Interactive Codelab (GitHub Pages):** **[https://axelnunezarzola11.github.io/neutrino-llm/](https://axelnunezarzola11.github.io/neutrino-llm/)**
+- **[CODELAB.md](CODELAB.md):** Markdown version of the step-by-step QNX Codelabs tutorial (*Porting and Running GGUF LLMs Natively on QNX 8.0 with Deterministic 1 kHz Core Isolation*).
 - **[docs/CAMERA_QNX8_NOTES.md](docs/CAMERA_QNX8_NOTES.md):** QNX 8.0 UVC camera ABI findings (`libcamapi.so.1`, `CAMERA_MODE_RO`, `ycbycr` format 14) and `tracelogger` workflow.
 - **[neutrino_judge_benchmark_report.txt](neutrino_judge_benchmark_report.txt):** Raw 4-regime hardware benchmark report from the Raspberry Pi 4B.
 

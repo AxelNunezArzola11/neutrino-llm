@@ -38,7 +38,10 @@ third_party/
 !docs/qnx_system_profiler_trace.png
 !docs/benchmarks/*.csv
 
-# IDE / OS metadata
+# IDE / OS / internal agent & planning metadata
+.agents/
+docs/design/
+docs/designs/
 .vscode/
 .DS_Store
 __pycache__/
